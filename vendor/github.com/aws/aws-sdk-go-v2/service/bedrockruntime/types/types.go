@@ -9,8 +9,36 @@ import (
 )
 
 // The model must request at least one tool (no text is generated). For example,
-// {"any" : {}} .
+// {"any" : {}} . For more information, see [Call a tool with the Converse API] in the Amazon Bedrock User Guide.
+//
+// [Call a tool with the Converse API]: https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use.html
 type AnyToolChoice struct {
+	noSmithyDocumentSerde
+}
+
+// Details about the specific guardrail that was applied during this assessment,
+// including its identifier, version, ARN, origin, and ownership information.
+type AppliedGuardrailDetails struct {
+
+	// The ARN of the guardrail that was applied.
+	GuardrailArn *string
+
+	// The unique ID of the guardrail that was applied.
+	GuardrailId *string
+
+	// The origin of how the guardrail was applied. This can be either requested at
+	// the API level or enforced at the account or organization level as a default
+	// guardrail.
+	GuardrailOrigin []GuardrailOrigin
+
+	// The ownership type of the guardrail, indicating whether it is owned by the
+	// requesting account or is a cross-account guardrail shared from another AWS
+	// account.
+	GuardrailOwnership GuardrailOwnership
+
+	// The version of the guardrail that was applied.
+	GuardrailVersion *string
+
 	noSmithyDocumentSerde
 }
 
@@ -90,9 +118,101 @@ type AsyncInvokeSummary struct {
 	noSmithyDocumentSerde
 }
 
+// An audio content block that contains audio data in various supported formats.
+type AudioBlock struct {
+
+	// The format of the audio data, such as MP3, WAV, FLAC, or other supported audio
+	// formats.
+	//
+	// This member is required.
+	Format AudioFormat
+
+	// The source of the audio data, which can be provided as raw bytes or an S3
+	// location.
+	//
+	// This member is required.
+	Source AudioSource
+
+	// Error information if the audio block could not be processed or contains invalid
+	// data.
+	Error *ErrorBlock
+
+	noSmithyDocumentSerde
+}
+
+// The source of audio data, which can be provided either as raw bytes or a
+// reference to an S3 location.
+//
+// The following types satisfy this interface:
+//
+//	AudioSourceMemberBytes
+//	AudioSourceMemberS3Location
+type AudioSource interface {
+	isAudioSource()
+}
+
+// Audio data encoded in base64.
+type AudioSourceMemberBytes struct {
+	Value []byte
+
+	noSmithyDocumentSerde
+}
+
+func (*AudioSourceMemberBytes) isAudioSource() {}
+
+// A reference to audio data stored in an Amazon S3 bucket. To see which models
+// support S3 uploads, see [Supported models and features for Converse].
+//
+// [Supported models and features for Converse]: https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-supported-models-features.html
+type AudioSourceMemberS3Location struct {
+	Value S3Location
+
+	noSmithyDocumentSerde
+}
+
+func (*AudioSourceMemberS3Location) isAudioSource() {}
+
 // The Model automatically decides if a tool should be called or whether to
-// generate text instead. For example, {"auto" : {}} .
+// generate text instead. For example, {"auto" : {}} . For more information, see [Call a tool with the Converse API]
+// in the Amazon Bedrock User Guide
+//
+// [Call a tool with the Converse API]: https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use.html
 type AutoToolChoice struct {
+	noSmithyDocumentSerde
+}
+
+// Payload content for the bidirectional input. The input is an audio stream.
+type BidirectionalInputPayloadPart struct {
+
+	// The audio content for the bidirectional input.
+	Bytes []byte
+
+	noSmithyDocumentSerde
+}
+
+// Output from the bidirectional stream. The output is speech and a text
+// transcription.
+type BidirectionalOutputPayloadPart struct {
+
+	// The speech output of the bidirectional stream.
+	Bytes []byte
+
+	noSmithyDocumentSerde
+}
+
+// Cache creation metrics for a specific TTL duration
+type CacheDetail struct {
+
+	// Number of tokens written to cache with this TTL (cache creation tokens)
+	//
+	// This member is required.
+	InputTokens *int32
+
+	// TTL duration for these cached tokens
+	//
+	// This member is required.
+	Ttl CacheTTL
+
 	noSmithyDocumentSerde
 }
 
@@ -103,6 +223,11 @@ type CachePointBlock struct {
 	//
 	// This member is required.
 	Type CachePointType
+
+	// Optional TTL duration for cache entries. When specified, enables extended TTL
+	// caching with the specified duration. When omitted, uses type value for caching
+	// behavior.
+	Ttl CacheTTL
 
 	noSmithyDocumentSerde
 }
@@ -115,6 +240,9 @@ type Citation struct {
 	// The precise location within the source document where the cited content can be
 	// found, including character positions, page numbers, or chunk identifiers.
 	Location CitationLocation
+
+	// The source from the original search result that provided the cited content.
+	Source *string
 
 	// The specific content from the source document that was referenced or cited in
 	// the generated response.
@@ -155,6 +283,8 @@ func (*CitationGeneratedContentMemberText) isCitationGeneratedContent() {}
 //	CitationLocationMemberDocumentChar
 //	CitationLocationMemberDocumentChunk
 //	CitationLocationMemberDocumentPage
+//	CitationLocationMemberSearchResultLocation
+//	CitationLocationMemberWeb
 type CitationLocation interface {
 	isCitationLocation()
 }
@@ -188,14 +318,33 @@ type CitationLocationMemberDocumentPage struct {
 
 func (*CitationLocationMemberDocumentPage) isCitationLocation() {}
 
+// The search result location where the cited content is found, including the
+// search result index and block positions within the content array.
+type CitationLocationMemberSearchResultLocation struct {
+	Value SearchResultLocation
+
+	noSmithyDocumentSerde
+}
+
+func (*CitationLocationMemberSearchResultLocation) isCitationLocation() {}
+
+// The web URL that was cited for this reference.
+type CitationLocationMemberWeb struct {
+	Value WebLocation
+
+	noSmithyDocumentSerde
+}
+
+func (*CitationLocationMemberWeb) isCitationLocation() {}
+
 // Configuration settings for enabling and controlling document citations in
 // Converse API responses. When enabled, the model can include citation information
 // that links generated content back to specific source documents.
 type CitationsConfig struct {
 
-	// Specifies whether document citations should be included in the model's
-	// response. When set to true, the model can generate citations that reference the
-	// source documents used to inform the response.
+	// Specifies whether citations from the selected document should be used in the
+	// model's response. When set to true, the model can generate citations that
+	// reference the source documents used to inform the response.
 	//
 	// This member is required.
 	Enabled *bool
@@ -228,6 +377,9 @@ type CitationsDelta struct {
 	// be found. This can include character-level positions, page numbers, or document
 	// chunks depending on the document type and indexing method.
 	Location CitationLocation
+
+	// The source from the original search result that provided the cited content.
+	Source *string
 
 	// The specific content from the source document that was referenced or cited in
 	// the generated response.
@@ -274,12 +426,14 @@ type CitationSourceContentDelta struct {
 //
 // The following types satisfy this interface:
 //
+//	ContentBlockMemberAudio
 //	ContentBlockMemberCachePoint
 //	ContentBlockMemberCitationsContent
 //	ContentBlockMemberDocument
 //	ContentBlockMemberGuardContent
 //	ContentBlockMemberImage
 //	ContentBlockMemberReasoningContent
+//	ContentBlockMemberSearchResult
 //	ContentBlockMemberText
 //	ContentBlockMemberToolResult
 //	ContentBlockMemberToolUse
@@ -290,6 +444,15 @@ type CitationSourceContentDelta struct {
 type ContentBlock interface {
 	isContentBlock()
 }
+
+// An audio content block containing audio data in the conversation.
+type ContentBlockMemberAudio struct {
+	Value AudioBlock
+
+	noSmithyDocumentSerde
+}
+
+func (*ContentBlockMemberAudio) isContentBlock() {}
 
 // CachePoint to include in the message.
 type ContentBlockMemberCachePoint struct {
@@ -355,6 +518,15 @@ type ContentBlockMemberReasoningContent struct {
 
 func (*ContentBlockMemberReasoningContent) isContentBlock() {}
 
+// Search result to include in the message.
+type ContentBlockMemberSearchResult struct {
+	Value SearchResultBlock
+
+	noSmithyDocumentSerde
+}
+
+func (*ContentBlockMemberSearchResult) isContentBlock() {}
+
 // Text to include in the message.
 type ContentBlockMemberText struct {
 	Value string
@@ -396,8 +568,10 @@ func (*ContentBlockMemberVideo) isContentBlock() {}
 // The following types satisfy this interface:
 //
 //	ContentBlockDeltaMemberCitation
+//	ContentBlockDeltaMemberImage
 //	ContentBlockDeltaMemberReasoningContent
 //	ContentBlockDeltaMemberText
+//	ContentBlockDeltaMemberToolResult
 //	ContentBlockDeltaMemberToolUse
 type ContentBlockDelta interface {
 	isContentBlockDelta()
@@ -412,6 +586,15 @@ type ContentBlockDeltaMemberCitation struct {
 }
 
 func (*ContentBlockDeltaMemberCitation) isContentBlockDelta() {}
+
+// A streaming delta event containing incremental image data.
+type ContentBlockDeltaMemberImage struct {
+	Value ImageBlockDelta
+
+	noSmithyDocumentSerde
+}
+
+func (*ContentBlockDeltaMemberImage) isContentBlockDelta() {}
 
 // Contains content regarding the reasoning that is carried out by the model.
 // Reasoning refers to a Chain of Thought (CoT) that the model generates to enhance
@@ -432,6 +615,15 @@ type ContentBlockDeltaMemberText struct {
 }
 
 func (*ContentBlockDeltaMemberText) isContentBlockDelta() {}
+
+// An incremental update that contains the results from a tool call.
+type ContentBlockDeltaMemberToolResult struct {
+	Value []ToolResultBlockDelta
+
+	noSmithyDocumentSerde
+}
+
+func (*ContentBlockDeltaMemberToolResult) isContentBlockDelta() {}
 
 // Information about a tool that the model is requesting to use.
 type ContentBlockDeltaMemberToolUse struct {
@@ -462,10 +654,30 @@ type ContentBlockDeltaEvent struct {
 //
 // The following types satisfy this interface:
 //
+//	ContentBlockStartMemberImage
+//	ContentBlockStartMemberToolResult
 //	ContentBlockStartMemberToolUse
 type ContentBlockStart interface {
 	isContentBlockStart()
 }
+
+// The initial event indicating the start of a streaming image block.
+type ContentBlockStartMemberImage struct {
+	Value ImageBlockStart
+
+	noSmithyDocumentSerde
+}
+
+func (*ContentBlockStartMemberImage) isContentBlockStart() {}
+
+// The
+type ContentBlockStartMemberToolResult struct {
+	Value ToolResultBlockStart
+
+	noSmithyDocumentSerde
+}
+
+func (*ContentBlockStartMemberToolResult) isContentBlockStart() {}
 
 // Information about a tool that the model is requesting to use.
 type ContentBlockStartMemberToolUse struct {
@@ -551,6 +763,9 @@ type ConverseStreamMetadataEvent struct {
 
 	// Model performance configuration metadata for the conversation stream event.
 	PerformanceConfig *PerformanceConfiguration
+
+	// Specifies the processing tier configuration used for serving the request.
+	ServiceTier *ServiceTier
 
 	// The trace object in the response from [ConverseStream] that contains information about the
 	// guardrail behavior.
@@ -640,7 +855,7 @@ type ConverseStreamOutputMemberMetadata struct {
 
 func (*ConverseStreamOutputMemberMetadata) isConverseStreamOutput() {}
 
-// The trace object in a response from [ConverseStream]. Currently, you can only trace guardrails.
+// The trace object in a response from [ConverseStream].
 //
 // [ConverseStream]: https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ConverseStream.html
 type ConverseStreamTrace struct {
@@ -660,6 +875,11 @@ type ConverseStreamTrace struct {
 // you to count tokens for conversation-based inference requests.
 type ConverseTokensRequest struct {
 
+	// The additionalModelRequestFields of Converse input request to count tokens for.
+	// Use this field when you want to pass additional parameters that the model
+	// supports.
+	AdditionalModelRequestFields document.Interface
+
 	// An array of messages to count tokens for.
 	Messages []Message
 
@@ -668,10 +888,14 @@ type ConverseTokensRequest struct {
 	// token count will include any system content provided.
 	System []SystemContentBlock
 
+	// The toolConfig of Converse input request to count tokens for. Configuration
+	// information for the tools that the model can use when generating a response.
+	ToolConfig *ToolConfiguration
+
 	noSmithyDocumentSerde
 }
 
-// The trace object in a response from [Converse]. Currently, you can only trace guardrails.
+// The trace object in a response from [Converse].
 //
 // [Converse]: https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html
 type ConverseTrace struct {
@@ -879,9 +1103,23 @@ type DocumentSourceMemberText struct {
 
 func (*DocumentSourceMemberText) isDocumentSource() {}
 
+// A block containing error information when content processing fails.
+type ErrorBlock struct {
+
+	// A human-readable error message describing what went wrong during content
+	// processing.
+	Message *string
+
+	noSmithyDocumentSerde
+}
+
 // A behavior assessment of the guardrail policies used in a call to the Converse
 // API.
 type GuardrailAssessment struct {
+
+	// Details about the specific guardrail that was applied during this assessment,
+	// including its identifier, version, ARN, origin, and ownership information.
+	AppliedGuardrailDetails *AppliedGuardrailDetails
 
 	// The automated reasoning policy assessment results, including logical validation
 	// findings for the input content.
@@ -1224,13 +1462,9 @@ type GuardrailAutomatedReasoningValidFinding struct {
 type GuardrailConfiguration struct {
 
 	// The identifier for the guardrail.
-	//
-	// This member is required.
 	GuardrailIdentifier *string
 
 	// The version of the guardrail.
-	//
-	// This member is required.
 	GuardrailVersion *string
 
 	// The trace behavior for the guardrail.
@@ -1412,7 +1646,9 @@ type GuardrailConverseImageSourceMemberBytes struct {
 func (*GuardrailConverseImageSourceMemberBytes) isGuardrailConverseImageSource() {}
 
 // A text block that contains text that you want to assess with a guardrail. For
-// more information, see GuardrailConverseContentBlock.
+// more information, see [GuardrailConverseContentBlock].
+//
+// [GuardrailConverseContentBlock]: https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_GuardrailConverseContentBlock.html
 type GuardrailConverseTextBlock struct {
 
 	// The text that you want to guard.
@@ -1606,7 +1842,7 @@ type GuardrailRegexFilter struct {
 	noSmithyDocumentSerde
 }
 
-// The assessment for aPersonally Identifiable Information (PII) policy.
+// The assessment for a Personally Identifiable Information (PII) policy.
 type GuardrailSensitiveInformationPolicyAssessment struct {
 
 	// The PII entities in the assessment.
@@ -1622,17 +1858,15 @@ type GuardrailSensitiveInformationPolicyAssessment struct {
 	noSmithyDocumentSerde
 }
 
-// Configuration information for a guardrail that you use with the ConverseStream action.
+// Configuration information for a guardrail that you use with the [ConverseStream] action.
+//
+// [ConverseStream]: https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ConverseStream.html
 type GuardrailStreamConfiguration struct {
 
 	// The identifier for the guardrail.
-	//
-	// This member is required.
 	GuardrailIdentifier *string
 
 	// The version of the guardrail.
-	//
-	// This member is required.
 	GuardrailVersion *string
 
 	// The processing mode.
@@ -1710,7 +1944,9 @@ type GuardrailTopicPolicyAssessment struct {
 	noSmithyDocumentSerde
 }
 
-// A Top level guardrail trace object. For more information, see ConverseTrace.
+// A Top level guardrail trace object. For more information, see [ConverseTrace].
+//
+// [ConverseTrace]: https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ConverseTrace.html
 type GuardrailTraceAssessment struct {
 
 	// Provides the reason for the action taken when harmful content is detected.
@@ -1802,6 +2038,35 @@ type ImageBlock struct {
 	//
 	// This member is required.
 	Source ImageSource
+
+	// Error information if the image block could not be processed or contains invalid
+	// data.
+	Error *ErrorBlock
+
+	noSmithyDocumentSerde
+}
+
+// A streaming delta event that contains incremental image data during streaming
+// responses.
+type ImageBlockDelta struct {
+
+	// Error information if this image delta could not be processed.
+	Error *ErrorBlock
+
+	// The incremental image source data for this delta event.
+	Source ImageSource
+
+	noSmithyDocumentSerde
+}
+
+// The initial event in a streaming image block that indicates the start of image
+// content.
+type ImageBlockStart struct {
+
+	// The format of the image data that will be streamed in subsequent delta events.
+	//
+	// This member is required.
+	Format ImageFormat
 
 	noSmithyDocumentSerde
 }
@@ -1904,6 +2169,64 @@ type InvokeModelTokensRequest struct {
 	noSmithyDocumentSerde
 }
 
+// Payload content, the speech chunk, for the bidirectional input of the
+// invocation step.
+//
+// The following types satisfy this interface:
+//
+//	InvokeModelWithBidirectionalStreamInputMemberChunk
+type InvokeModelWithBidirectionalStreamInput interface {
+	isInvokeModelWithBidirectionalStreamInput()
+}
+
+// The audio chunk that is used as input for the invocation step.
+type InvokeModelWithBidirectionalStreamInputMemberChunk struct {
+	Value BidirectionalInputPayloadPart
+
+	noSmithyDocumentSerde
+}
+
+func (*InvokeModelWithBidirectionalStreamInputMemberChunk) isInvokeModelWithBidirectionalStreamInput() {
+}
+
+// Output from the bidirectional stream that was used for model invocation.
+//
+// The following types satisfy this interface:
+//
+//	InvokeModelWithBidirectionalStreamOutputMemberChunk
+type InvokeModelWithBidirectionalStreamOutput interface {
+	isInvokeModelWithBidirectionalStreamOutput()
+}
+
+// The speech chunk that was provided as output from the invocation step.
+type InvokeModelWithBidirectionalStreamOutputMemberChunk struct {
+	Value BidirectionalOutputPayloadPart
+
+	noSmithyDocumentSerde
+}
+
+func (*InvokeModelWithBidirectionalStreamOutputMemberChunk) isInvokeModelWithBidirectionalStreamOutput() {
+}
+
+// JSON schema structured output format options.
+type JsonSchemaDefinition struct {
+
+	//  The JSON schema to constrain the model's output. For more information, see [JSON Schema Reference].
+	//
+	// [JSON Schema Reference]: https://json-schema.org/understanding-json-schema/reference
+	//
+	// This member is required.
+	Schema *string
+
+	//  A description of the JSON schema.
+	Description *string
+
+	//  The name of the JSON schema.
+	Name *string
+
+	noSmithyDocumentSerde
+}
+
 // A message input, or returned from, a call to [Converse] or [ConverseStream].
 //
 // [Converse]: https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html
@@ -1958,6 +2281,52 @@ type MessageStopEvent struct {
 
 	noSmithyDocumentSerde
 }
+
+// Output configuration for a model response in a call to [Converse] or [ConverseStream].
+//
+// [Converse]: https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html
+// [ConverseStream]: https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ConverseStream.html
+type OutputConfig struct {
+
+	// Structured output parameters to control the model's text response.
+	TextFormat *OutputFormat
+
+	noSmithyDocumentSerde
+}
+
+// Structured output parameters to control the model's response.
+type OutputFormat struct {
+
+	//  The structure that the model's output must adhere to.
+	//
+	// This member is required.
+	Structure OutputFormatStructure
+
+	//  The type of structured output format.
+	//
+	// This member is required.
+	Type OutputFormatType
+
+	noSmithyDocumentSerde
+}
+
+//	The structure that the model's output must adhere to.
+//
+// The following types satisfy this interface:
+//
+//	OutputFormatStructureMemberJsonSchema
+type OutputFormatStructure interface {
+	isOutputFormatStructure()
+}
+
+// A JSON schema structure that the model's output must adhere to.
+type OutputFormatStructureMemberJsonSchema struct {
+	Value JsonSchemaDefinition
+
+	noSmithyDocumentSerde
+}
+
+func (*OutputFormatStructureMemberJsonSchema) isOutputFormatStructure() {}
 
 // Payload content included in the response.
 type PayloadPart struct {
@@ -2132,10 +2501,79 @@ type S3Location struct {
 	noSmithyDocumentSerde
 }
 
+// A search result block that enables natural citations with proper source
+// attribution for retrieved content.
+//
+// This field is only supported by Anthropic Claude Opus 4.1, Opus 4, Sonnet 4.5,
+// Sonnet 4, Sonnet 3.7, and 3.5 Haiku models.
+type SearchResultBlock struct {
+
+	// An array of search result content block.
+	//
+	// This member is required.
+	Content []SearchResultContentBlock
+
+	// The source URL or identifier for the content.
+	//
+	// This member is required.
+	Source *string
+
+	// A descriptive title for the search result.
+	//
+	// This member is required.
+	Title *string
+
+	// Configuration setting for citations
+	Citations *CitationsConfig
+
+	noSmithyDocumentSerde
+}
+
+// A block within a search result that contains the content.
+type SearchResultContentBlock struct {
+
+	// The actual text content
+	//
+	// This member is required.
+	Text *string
+
+	noSmithyDocumentSerde
+}
+
+// Specifies a search result location within the content array, providing
+// positioning information for cited content using search result index and block
+// positions.
+type SearchResultLocation struct {
+
+	// The ending position in the content array where the cited content ends.
+	End *int32
+
+	// The index of the search result content block where the cited content is found.
+	SearchResultIndex *int32
+
+	// The starting position in the content array where the cited content begins.
+	Start *int32
+
+	noSmithyDocumentSerde
+}
+
+// Specifies the processing tier configuration used for serving the request.
+type ServiceTier struct {
+
+	// Specifies the processing tier type used for serving the request.
+	//
+	// This member is required.
+	Type ServiceTierType
+
+	noSmithyDocumentSerde
+}
+
 // The model must request a specific tool. For example, {"tool" : {"name" : "Your
-// tool name"}} .
+// tool name"}} . For more information, see [Call a tool with the Converse API] in the Amazon Bedrock User Guide
 //
 // This field is only supported by Anthropic Claude 3 models.
+//
+// [Call a tool with the Converse API]: https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use.html
 type SpecificToolChoice struct {
 
 	// The name of the tool that the model must request.
@@ -2146,13 +2584,16 @@ type SpecificToolChoice struct {
 	noSmithyDocumentSerde
 }
 
-// A system content block.
+// Contains configurations for instructions to provide the model for how to handle
+// input. To learn more, see [Using the Converse API].
 //
 // The following types satisfy this interface:
 //
 //	SystemContentBlockMemberCachePoint
 //	SystemContentBlockMemberGuardContent
 //	SystemContentBlockMemberText
+//
+// [Using the Converse API]: https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-call.html
 type SystemContentBlock interface {
 	isSystemContentBlock()
 }
@@ -2190,6 +2631,18 @@ type SystemContentBlockMemberText struct {
 
 func (*SystemContentBlockMemberText) isSystemContentBlock() {}
 
+// Specifies a system-defined tool for the model to use. System-defined tools are
+// tools that are created and provided by the model provider.
+type SystemTool struct {
+
+	// The name of the system-defined tool that you want to call.
+	//
+	// This member is required.
+	Name *string
+
+	noSmithyDocumentSerde
+}
+
 // A tag.
 type Tag struct {
 
@@ -2224,6 +2677,10 @@ type TokenUsage struct {
 	// This member is required.
 	TotalTokens *int32
 
+	// Detailed breakdown of cache writes by TTL. Empty if no cache creation occurred.
+	// Sorted by TTL duration (1h before 5m).
+	CacheDetails []CacheDetail
+
 	// The number of input tokens read from the cache for the request.
 	CacheReadInputTokens *int32
 
@@ -2234,14 +2691,15 @@ type TokenUsage struct {
 }
 
 // Information about a tool that you can use with the Converse API. For more
-// information, see [Tool use (function calling)]in the Amazon Bedrock User Guide.
+// information, see [Call a tool with the Converse API]in the Amazon Bedrock User Guide.
 //
 // The following types satisfy this interface:
 //
 //	ToolMemberCachePoint
+//	ToolMemberSystemTool
 //	ToolMemberToolSpec
 //
-// [Tool use (function calling)]: https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use.html
+// [Call a tool with the Converse API]: https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use.html
 type Tool interface {
 	isTool()
 }
@@ -2255,6 +2713,15 @@ type ToolMemberCachePoint struct {
 
 func (*ToolMemberCachePoint) isTool() {}
 
+// Specifies the system-defined tool that you want use.
+type ToolMemberSystemTool struct {
+	Value SystemTool
+
+	noSmithyDocumentSerde
+}
+
+func (*ToolMemberSystemTool) isTool() {}
+
 // The specfication for the tool.
 type ToolMemberToolSpec struct {
 	Value ToolSpecification
@@ -2265,14 +2732,15 @@ type ToolMemberToolSpec struct {
 func (*ToolMemberToolSpec) isTool() {}
 
 // Determines which tools the model should request in a call to Converse or
-// ConverseStream . ToolChoice is only supported by Anthropic Claude 3 models and
-// by Mistral AI Mistral Large.
+// ConverseStream . For more information, see [Call a tool with the Converse API] in the Amazon Bedrock User Guide.
 //
 // The following types satisfy this interface:
 //
 //	ToolChoiceMemberAny
 //	ToolChoiceMemberAuto
 //	ToolChoiceMemberTool
+//
+// [Call a tool with the Converse API]: https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use.html
 type ToolChoice interface {
 	isToolChoice()
 }
@@ -2297,7 +2765,7 @@ type ToolChoiceMemberAuto struct {
 func (*ToolChoiceMemberAuto) isToolChoice() {}
 
 // The Model must request the specified tool. Only supported by Anthropic Claude 3
-// models.
+// and Amazon Nova models.
 type ToolChoiceMemberTool struct {
 	Value SpecificToolChoice
 
@@ -2323,11 +2791,14 @@ type ToolConfiguration struct {
 	noSmithyDocumentSerde
 }
 
-// The schema for the tool. The top level schema type must be object .
+// The schema for the tool. The top level schema type must be object . For more
+// information, see [Call a tool with the Converse API]in the Amazon Bedrock User Guide.
 //
 // The following types satisfy this interface:
 //
 //	ToolInputSchemaMemberJson
+//
+// [Call a tool with the Converse API]: https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use.html
 type ToolInputSchema interface {
 	isToolInputSchema()
 }
@@ -2344,7 +2815,9 @@ type ToolInputSchemaMemberJson struct {
 func (*ToolInputSchemaMemberJson) isToolInputSchema() {}
 
 // A tool result block that contains the results for a tool request that the model
-// previously made.
+// previously made. For more information, see [Call a tool with the Converse API]in the Amazon Bedrock User Guide.
+//
+// [Call a tool with the Converse API]: https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use.html
 type ToolResultBlock struct {
 
 	// The content for tool result content block.
@@ -2359,21 +2832,80 @@ type ToolResultBlock struct {
 
 	// The status for the tool result content block.
 	//
-	// This field is only supported Anthropic Claude 3 models.
+	// This field is only supported by Amazon Nova and Anthropic Claude 3 and 4 models.
 	Status ToolResultStatus
+
+	// The type for the tool result content block.
+	Type *string
 
 	noSmithyDocumentSerde
 }
 
-// The tool result content block.
+// Contains incremental updates to tool results information during streaming
+// responses. This allows clients to build up tool results data progressively as
+// the response is generated.
+//
+// The following types satisfy this interface:
+//
+//	ToolResultBlockDeltaMemberJson
+//	ToolResultBlockDeltaMemberText
+type ToolResultBlockDelta interface {
+	isToolResultBlockDelta()
+}
+
+// The JSON schema for the tool result content block. see [JSON Schema Reference].
+//
+// [JSON Schema Reference]: https://json-schema.org/understanding-json-schema/reference
+type ToolResultBlockDeltaMemberJson struct {
+	Value document.Interface
+
+	noSmithyDocumentSerde
+}
+
+func (*ToolResultBlockDeltaMemberJson) isToolResultBlockDelta() {}
+
+// The reasoning the model used to return the output.
+type ToolResultBlockDeltaMemberText struct {
+	Value string
+
+	noSmithyDocumentSerde
+}
+
+func (*ToolResultBlockDeltaMemberText) isToolResultBlockDelta() {}
+
+// The start of a tool result block. For more information, see [Call a tool with the Converse API] in the Amazon
+// Bedrock User Guide.
+//
+// [Call a tool with the Converse API]: https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use.html
+type ToolResultBlockStart struct {
+
+	// The ID of the tool that was used to generate this tool result block.
+	//
+	// This member is required.
+	ToolUseId *string
+
+	// The status of the tool result block.
+	Status ToolResultStatus
+
+	// The type for the tool that was used to generate this tool result block.
+	Type *string
+
+	noSmithyDocumentSerde
+}
+
+// The tool result content block. For more information, see [Call a tool with the Converse API] in the Amazon Bedrock
+// User Guide.
 //
 // The following types satisfy this interface:
 //
 //	ToolResultContentBlockMemberDocument
 //	ToolResultContentBlockMemberImage
 //	ToolResultContentBlockMemberJson
+//	ToolResultContentBlockMemberSearchResult
 //	ToolResultContentBlockMemberText
 //	ToolResultContentBlockMemberVideo
+//
+// [Call a tool with the Converse API]: https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use.html
 type ToolResultContentBlock interface {
 	isToolResultContentBlock()
 }
@@ -2389,7 +2921,7 @@ func (*ToolResultContentBlockMemberDocument) isToolResultContentBlock() {}
 
 // A tool result that is an image.
 //
-// This field is only supported by Anthropic Claude 3 models.
+// This field is only supported by Amazon Nova and Anthropic Claude 3 and 4 models.
 type ToolResultContentBlockMemberImage struct {
 	Value ImageBlock
 
@@ -2406,6 +2938,15 @@ type ToolResultContentBlockMemberJson struct {
 }
 
 func (*ToolResultContentBlockMemberJson) isToolResultContentBlock() {}
+
+// A tool result that is a search result.
+type ToolResultContentBlockMemberSearchResult struct {
+	Value SearchResultBlock
+
+	noSmithyDocumentSerde
+}
+
+func (*ToolResultContentBlockMemberSearchResult) isToolResultContentBlock() {}
 
 // A tool result that is text.
 type ToolResultContentBlockMemberText struct {
@@ -2425,7 +2966,10 @@ type ToolResultContentBlockMemberVideo struct {
 
 func (*ToolResultContentBlockMemberVideo) isToolResultContentBlock() {}
 
-// The specification for the tool.
+// The specification for the tool. For more information, see [Call a tool with the Converse API] in the Amazon
+// Bedrock User Guide.
+//
+// [Call a tool with the Converse API]: https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use.html
 type ToolSpecification struct {
 
 	// The input schema for the tool in JSON format.
@@ -2441,12 +2985,17 @@ type ToolSpecification struct {
 	// The description for the tool.
 	Description *string
 
+	// Flag to enable structured output enforcement on a tool usage response.
+	Strict *bool
+
 	noSmithyDocumentSerde
 }
 
 // A tool use content block. Contains information about a tool that the model is
 // requesting be run., The model uses the result from the tool to generate a
-// response.
+// response. For more information, see [Call a tool with the Converse API]in the Amazon Bedrock User Guide.
+//
+// [Call a tool with the Converse API]: https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use.html
 type ToolUseBlock struct {
 
 	// The input to pass to the tool.
@@ -2464,6 +3013,9 @@ type ToolUseBlock struct {
 	// This member is required.
 	ToolUseId *string
 
+	// The type for the tool request.
+	Type ToolUseType
+
 	noSmithyDocumentSerde
 }
 
@@ -2478,7 +3030,10 @@ type ToolUseBlockDelta struct {
 	noSmithyDocumentSerde
 }
 
-// The start of a tool use block.
+// The start of a tool use block. For more information, see [Call a tool with the Converse API] in the Amazon Bedrock
+// User Guide.
+//
+// [Call a tool with the Converse API]: https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use.html
 type ToolUseBlockStart struct {
 
 	// The name of the tool that the model is requesting to use.
@@ -2490,6 +3045,9 @@ type ToolUseBlockStart struct {
 	//
 	// This member is required.
 	ToolUseId *string
+
+	// The type for the tool request.
+	Type ToolUseType
 
 	noSmithyDocumentSerde
 }
@@ -2543,6 +3101,19 @@ type VideoSourceMemberS3Location struct {
 
 func (*VideoSourceMemberS3Location) isVideoSource() {}
 
+// Provides the URL and domain information for the website that was cited when
+// performing a web search.
+type WebLocation struct {
+
+	// The domain that was cited when performing a web search.
+	Domain *string
+
+	// The URL that was cited when performing a web search.
+	Url *string
+
+	noSmithyDocumentSerde
+}
+
 type noSmithyDocumentSerde = smithydocument.NoSerde
 
 // UnknownUnionMember is returned when a union member is returned over the wire,
@@ -2554,31 +3125,36 @@ type UnknownUnionMember struct {
 	noSmithyDocumentSerde
 }
 
-func (*UnknownUnionMember) isAsyncInvokeOutputDataConfig()        {}
-func (*UnknownUnionMember) isCitationGeneratedContent()           {}
-func (*UnknownUnionMember) isCitationLocation()                   {}
-func (*UnknownUnionMember) isCitationSourceContent()              {}
-func (*UnknownUnionMember) isContentBlock()                       {}
-func (*UnknownUnionMember) isContentBlockDelta()                  {}
-func (*UnknownUnionMember) isContentBlockStart()                  {}
-func (*UnknownUnionMember) isConverseOutput()                     {}
-func (*UnknownUnionMember) isConverseStreamOutput()               {}
-func (*UnknownUnionMember) isCountTokensInput()                   {}
-func (*UnknownUnionMember) isDocumentContentBlock()               {}
-func (*UnknownUnionMember) isDocumentSource()                     {}
-func (*UnknownUnionMember) isGuardrailAutomatedReasoningFinding() {}
-func (*UnknownUnionMember) isGuardrailContentBlock()              {}
-func (*UnknownUnionMember) isGuardrailConverseContentBlock()      {}
-func (*UnknownUnionMember) isGuardrailConverseImageSource()       {}
-func (*UnknownUnionMember) isGuardrailImageSource()               {}
-func (*UnknownUnionMember) isImageSource()                        {}
-func (*UnknownUnionMember) isPromptVariableValues()               {}
-func (*UnknownUnionMember) isReasoningContentBlock()              {}
-func (*UnknownUnionMember) isReasoningContentBlockDelta()         {}
-func (*UnknownUnionMember) isResponseStream()                     {}
-func (*UnknownUnionMember) isSystemContentBlock()                 {}
-func (*UnknownUnionMember) isTool()                               {}
-func (*UnknownUnionMember) isToolChoice()                         {}
-func (*UnknownUnionMember) isToolInputSchema()                    {}
-func (*UnknownUnionMember) isToolResultContentBlock()             {}
-func (*UnknownUnionMember) isVideoSource()                        {}
+func (*UnknownUnionMember) isAsyncInvokeOutputDataConfig()              {}
+func (*UnknownUnionMember) isAudioSource()                              {}
+func (*UnknownUnionMember) isCitationGeneratedContent()                 {}
+func (*UnknownUnionMember) isCitationLocation()                         {}
+func (*UnknownUnionMember) isCitationSourceContent()                    {}
+func (*UnknownUnionMember) isContentBlock()                             {}
+func (*UnknownUnionMember) isContentBlockDelta()                        {}
+func (*UnknownUnionMember) isContentBlockStart()                        {}
+func (*UnknownUnionMember) isConverseOutput()                           {}
+func (*UnknownUnionMember) isConverseStreamOutput()                     {}
+func (*UnknownUnionMember) isCountTokensInput()                         {}
+func (*UnknownUnionMember) isDocumentContentBlock()                     {}
+func (*UnknownUnionMember) isDocumentSource()                           {}
+func (*UnknownUnionMember) isGuardrailAutomatedReasoningFinding()       {}
+func (*UnknownUnionMember) isGuardrailContentBlock()                    {}
+func (*UnknownUnionMember) isGuardrailConverseContentBlock()            {}
+func (*UnknownUnionMember) isGuardrailConverseImageSource()             {}
+func (*UnknownUnionMember) isGuardrailImageSource()                     {}
+func (*UnknownUnionMember) isImageSource()                              {}
+func (*UnknownUnionMember) isInvokeModelWithBidirectionalStreamInput()  {}
+func (*UnknownUnionMember) isInvokeModelWithBidirectionalStreamOutput() {}
+func (*UnknownUnionMember) isOutputFormatStructure()                    {}
+func (*UnknownUnionMember) isPromptVariableValues()                     {}
+func (*UnknownUnionMember) isReasoningContentBlock()                    {}
+func (*UnknownUnionMember) isReasoningContentBlockDelta()               {}
+func (*UnknownUnionMember) isResponseStream()                           {}
+func (*UnknownUnionMember) isSystemContentBlock()                       {}
+func (*UnknownUnionMember) isTool()                                     {}
+func (*UnknownUnionMember) isToolChoice()                               {}
+func (*UnknownUnionMember) isToolInputSchema()                          {}
+func (*UnknownUnionMember) isToolResultBlockDelta()                     {}
+func (*UnknownUnionMember) isToolResultContentBlock()                   {}
+func (*UnknownUnionMember) isVideoSource()                              {}
