@@ -141,6 +141,9 @@ func awsRestjson1_deserializeOpErrorApplyGuardrail(response *smithyhttp.Response
 	case strings.EqualFold("ServiceQuotaExceededException", errorCode):
 		return awsRestjson1_deserializeErrorServiceQuotaExceededException(response, errorBody)
 
+	case strings.EqualFold("ServiceUnavailableException", errorCode):
+		return awsRestjson1_deserializeErrorServiceUnavailableException(response, errorBody)
+
 	case strings.EqualFold("ThrottlingException", errorCode):
 		return awsRestjson1_deserializeErrorThrottlingException(response, errorBody)
 
@@ -405,6 +408,11 @@ func awsRestjson1_deserializeOpDocumentConverseOutput(v **ConverseOutput, value 
 
 		case "performanceConfig":
 			if err := awsRestjson1_deserializeDocumentPerformanceConfiguration(&sv.PerformanceConfig, value); err != nil {
+				return err
+			}
+
+		case "serviceTier":
+			if err := awsRestjson1_deserializeDocumentServiceTier(&sv.ServiceTier, value); err != nil {
 				return err
 			}
 
@@ -1108,6 +1116,11 @@ func awsRestjson1_deserializeOpHttpBindingsInvokeModelOutput(v *InvokeModelOutpu
 		v.PerformanceConfigLatency = types.PerformanceConfigLatency(headerValues[0])
 	}
 
+	if headerValues := response.Header.Values("X-Amzn-Bedrock-Service-Tier"); len(headerValues) != 0 {
+		headerValues[0] = strings.TrimSpace(headerValues[0])
+		v.ServiceTier = types.ServiceTierType(headerValues[0])
+	}
+
 	return nil
 }
 func awsRestjson1_deserializeOpDocumentInvokeModelOutput(v *InvokeModelOutput, body io.ReadCloser, contentLength int64) error {
@@ -1130,6 +1143,124 @@ func awsRestjson1_deserializeOpDocumentInvokeModelOutput(v *InvokeModelOutput, b
 		v.Body = buf.Bytes()
 	}
 	return nil
+}
+
+type awsRestjson1_deserializeOpInvokeModelWithBidirectionalStream struct {
+}
+
+func (*awsRestjson1_deserializeOpInvokeModelWithBidirectionalStream) ID() string {
+	return "OperationDeserializer"
+}
+
+func (m *awsRestjson1_deserializeOpInvokeModelWithBidirectionalStream) HandleDeserialize(ctx context.Context, in middleware.DeserializeInput, next middleware.DeserializeHandler) (
+	out middleware.DeserializeOutput, metadata middleware.Metadata, err error,
+) {
+	out, metadata, err = next.HandleDeserialize(ctx, in)
+	if err != nil {
+		return out, metadata, err
+	}
+
+	_, span := tracing.StartSpan(ctx, "OperationDeserializer")
+	endTimer := startMetricTimer(ctx, "client.call.deserialization_duration")
+	defer endTimer()
+	defer span.End()
+	response, ok := out.RawResponse.(*smithyhttp.Response)
+	if !ok {
+		return out, metadata, &smithy.DeserializationError{Err: fmt.Errorf("unknown transport type %T", out.RawResponse)}
+	}
+
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return out, metadata, awsRestjson1_deserializeOpErrorInvokeModelWithBidirectionalStream(response, &metadata)
+	}
+	output := &InvokeModelWithBidirectionalStreamInitialReply{}
+	out.Result = output
+
+	span.End()
+	return out, metadata, err
+}
+
+func awsRestjson1_deserializeOpErrorInvokeModelWithBidirectionalStream(response *smithyhttp.Response, metadata *middleware.Metadata) error {
+	var errorBuffer bytes.Buffer
+	if _, err := io.Copy(&errorBuffer, response.Body); err != nil {
+		return &smithy.DeserializationError{Err: fmt.Errorf("failed to copy error response body, %w", err)}
+	}
+	errorBody := bytes.NewReader(errorBuffer.Bytes())
+
+	errorCode := "UnknownError"
+	errorMessage := errorCode
+
+	headerCode := response.Header.Get("X-Amzn-ErrorType")
+	if len(headerCode) != 0 {
+		errorCode = restjson.SanitizeErrorCode(headerCode)
+	}
+
+	var buff [1024]byte
+	ringBuffer := smithyio.NewRingBuffer(buff[:])
+
+	body := io.TeeReader(errorBody, ringBuffer)
+	decoder := json.NewDecoder(body)
+	decoder.UseNumber()
+	jsonCode, message, err := restjson.GetErrorInfo(decoder)
+	if err != nil {
+		var snapshot bytes.Buffer
+		io.Copy(&snapshot, ringBuffer)
+		err = &smithy.DeserializationError{
+			Err:      fmt.Errorf("failed to decode response body, %w", err),
+			Snapshot: snapshot.Bytes(),
+		}
+		return err
+	}
+
+	errorBody.Seek(0, io.SeekStart)
+	if len(headerCode) == 0 && len(jsonCode) != 0 {
+		errorCode = restjson.SanitizeErrorCode(jsonCode)
+	}
+	if len(message) != 0 {
+		errorMessage = message
+	}
+
+	switch {
+	case strings.EqualFold("AccessDeniedException", errorCode):
+		return awsRestjson1_deserializeErrorAccessDeniedException(response, errorBody)
+
+	case strings.EqualFold("InternalServerException", errorCode):
+		return awsRestjson1_deserializeErrorInternalServerException(response, errorBody)
+
+	case strings.EqualFold("ModelErrorException", errorCode):
+		return awsRestjson1_deserializeErrorModelErrorException(response, errorBody)
+
+	case strings.EqualFold("ModelNotReadyException", errorCode):
+		return awsRestjson1_deserializeErrorModelNotReadyException(response, errorBody)
+
+	case strings.EqualFold("ModelStreamErrorException", errorCode):
+		return awsRestjson1_deserializeErrorModelStreamErrorException(response, errorBody)
+
+	case strings.EqualFold("ModelTimeoutException", errorCode):
+		return awsRestjson1_deserializeErrorModelTimeoutException(response, errorBody)
+
+	case strings.EqualFold("ResourceNotFoundException", errorCode):
+		return awsRestjson1_deserializeErrorResourceNotFoundException(response, errorBody)
+
+	case strings.EqualFold("ServiceQuotaExceededException", errorCode):
+		return awsRestjson1_deserializeErrorServiceQuotaExceededException(response, errorBody)
+
+	case strings.EqualFold("ServiceUnavailableException", errorCode):
+		return awsRestjson1_deserializeErrorServiceUnavailableException(response, errorBody)
+
+	case strings.EqualFold("ThrottlingException", errorCode):
+		return awsRestjson1_deserializeErrorThrottlingException(response, errorBody)
+
+	case strings.EqualFold("ValidationException", errorCode):
+		return awsRestjson1_deserializeErrorValidationException(response, errorBody)
+
+	default:
+		genericError := &smithy.GenericAPIError{
+			Code:    errorCode,
+			Message: errorMessage,
+		}
+		return genericError
+
+	}
 }
 
 type awsRestjson1_deserializeOpInvokeModelWithResponseStream struct {
@@ -1268,6 +1399,11 @@ func awsRestjson1_deserializeOpHttpBindingsInvokeModelWithResponseStreamOutput(v
 	if headerValues := response.Header.Values("X-Amzn-Bedrock-PerformanceConfig-Latency"); len(headerValues) != 0 {
 		headerValues[0] = strings.TrimSpace(headerValues[0])
 		v.PerformanceConfigLatency = types.PerformanceConfigLatency(headerValues[0])
+	}
+
+	if headerValues := response.Header.Values("X-Amzn-Bedrock-Service-Tier"); len(headerValues) != 0 {
+		headerValues[0] = strings.TrimSpace(headerValues[0])
+		v.ServiceTier = types.ServiceTierType(headerValues[0])
 	}
 
 	return nil
@@ -1620,7 +1756,7 @@ func awsRestjson1_deserializeOpDocumentStartAsyncInvokeOutput(v **StartAsyncInvo
 	return nil
 }
 
-func awsRestjson1_deserializeEventStreamResponseStream(v *types.ResponseStream, msg *eventstream.Message) error {
+func awsRestjson1_deserializeEventStreamInvokeModelWithBidirectionalStreamOutput(v *types.InvokeModelWithBidirectionalStreamOutput, msg *eventstream.Message) error {
 	if v == nil {
 		return fmt.Errorf("unexpected serialization of nil %T", v)
 	}
@@ -1632,8 +1768,8 @@ func awsRestjson1_deserializeEventStreamResponseStream(v *types.ResponseStream, 
 
 	switch {
 	case strings.EqualFold("chunk", eventType.String()):
-		vv := &types.ResponseStreamMemberChunk{}
-		if err := awsRestjson1_deserializeEventMessagePayloadPart(&vv.Value, msg); err != nil {
+		vv := &types.InvokeModelWithBidirectionalStreamOutputMemberChunk{}
+		if err := awsRestjson1_deserializeEventMessageBidirectionalOutputPayloadPart(&vv.Value, msg); err != nil {
 			return err
 		}
 		*v = vv
@@ -1651,7 +1787,7 @@ func awsRestjson1_deserializeEventStreamResponseStream(v *types.ResponseStream, 
 	}
 }
 
-func awsRestjson1_deserializeEventStreamExceptionResponseStream(msg *eventstream.Message) error {
+func awsRestjson1_deserializeEventStreamExceptionInvokeModelWithBidirectionalStreamOutput(msg *eventstream.Message) error {
 	exceptionType := msg.Headers.Get(eventstreamapi.ExceptionTypeHeader)
 	if exceptionType == nil {
 		return fmt.Errorf("%s event header not present", eventstreamapi.ExceptionTypeHeader)
@@ -1706,7 +1842,7 @@ func awsRestjson1_deserializeEventStreamExceptionResponseStream(msg *eventstream
 	}
 }
 
-func awsRestjson1_deserializeEventMessagePayloadPart(v *types.PayloadPart, msg *eventstream.Message) error {
+func awsRestjson1_deserializeEventMessageBidirectionalOutputPayloadPart(v *types.BidirectionalOutputPayloadPart, msg *eventstream.Message) error {
 	if v == nil {
 		return fmt.Errorf("unexpected serialization of nil %T", v)
 	}
@@ -1729,7 +1865,7 @@ func awsRestjson1_deserializeEventMessagePayloadPart(v *types.PayloadPart, msg *
 		return err
 	}
 
-	if err := awsRestjson1_deserializeDocumentPayloadPart(&v, shape); err != nil {
+	if err := awsRestjson1_deserializeDocumentBidirectionalOutputPayloadPart(&v, shape); err != nil {
 		if err != nil {
 			var snapshot bytes.Buffer
 			io.Copy(&snapshot, ringBuffer)
@@ -1954,6 +2090,50 @@ func awsRestjson1_deserializeEventMessageExceptionServiceUnavailableException(ms
 	return v
 }
 
+func awsRestjson1_deserializeDocumentBidirectionalOutputPayloadPart(v **types.BidirectionalOutputPayloadPart, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var sv *types.BidirectionalOutputPayloadPart
+	if *v == nil {
+		sv = &types.BidirectionalOutputPayloadPart{}
+	} else {
+		sv = *v
+	}
+
+	for key, value := range shape {
+		switch key {
+		case "bytes":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected PartBody to be []byte, got %T instead", value)
+				}
+				dv, err := base64.StdEncoding.DecodeString(jtv)
+				if err != nil {
+					return fmt.Errorf("failed to base64 decode PartBody, %w", err)
+				}
+				sv.Bytes = dv
+			}
+
+		default:
+			_, _ = key, value
+
+		}
+	}
+	*v = sv
+	return nil
+}
+
 func awsRestjson1_deserializeDocumentInternalServerException(v **types.InternalServerException, value interface{}) error {
 	if v == nil {
 		return fmt.Errorf("unexpected nil of type %T", v)
@@ -2096,50 +2276,6 @@ func awsRestjson1_deserializeDocumentModelTimeoutException(v **types.ModelTimeou
 	return nil
 }
 
-func awsRestjson1_deserializeDocumentPayloadPart(v **types.PayloadPart, value interface{}) error {
-	if v == nil {
-		return fmt.Errorf("unexpected nil of type %T", v)
-	}
-	if value == nil {
-		return nil
-	}
-
-	shape, ok := value.(map[string]interface{})
-	if !ok {
-		return fmt.Errorf("unexpected JSON type %v", value)
-	}
-
-	var sv *types.PayloadPart
-	if *v == nil {
-		sv = &types.PayloadPart{}
-	} else {
-		sv = *v
-	}
-
-	for key, value := range shape {
-		switch key {
-		case "bytes":
-			if value != nil {
-				jtv, ok := value.(string)
-				if !ok {
-					return fmt.Errorf("expected PartBody to be []byte, got %T instead", value)
-				}
-				dv, err := base64.StdEncoding.DecodeString(jtv)
-				if err != nil {
-					return fmt.Errorf("failed to base64 decode PartBody, %w", err)
-				}
-				sv.Bytes = dv
-			}
-
-		default:
-			_, _ = key, value
-
-		}
-	}
-	*v = sv
-	return nil
-}
-
 func awsRestjson1_deserializeDocumentServiceUnavailableException(v **types.ServiceUnavailableException, value interface{}) error {
 	if v == nil {
 		return fmt.Errorf("unexpected nil of type %T", v)
@@ -2249,6 +2385,174 @@ func awsRestjson1_deserializeDocumentValidationException(v **types.ValidationExc
 					return fmt.Errorf("expected NonBlankString to be of type string, got %T instead", value)
 				}
 				sv.Message = ptr.String(jtv)
+			}
+
+		default:
+			_, _ = key, value
+
+		}
+	}
+	*v = sv
+	return nil
+}
+
+func awsRestjson1_deserializeEventStreamResponseStream(v *types.ResponseStream, msg *eventstream.Message) error {
+	if v == nil {
+		return fmt.Errorf("unexpected serialization of nil %T", v)
+	}
+
+	eventType := msg.Headers.Get(eventstreamapi.EventTypeHeader)
+	if eventType == nil {
+		return fmt.Errorf("%s event header not present", eventstreamapi.EventTypeHeader)
+	}
+
+	switch {
+	case strings.EqualFold("chunk", eventType.String()):
+		vv := &types.ResponseStreamMemberChunk{}
+		if err := awsRestjson1_deserializeEventMessagePayloadPart(&vv.Value, msg); err != nil {
+			return err
+		}
+		*v = vv
+		return nil
+
+	default:
+		buffer := bytes.NewBuffer(nil)
+		eventstream.NewEncoder().Encode(buffer, *msg)
+		*v = &types.UnknownUnionMember{
+			Tag:   eventType.String(),
+			Value: buffer.Bytes(),
+		}
+		return nil
+
+	}
+}
+
+func awsRestjson1_deserializeEventStreamExceptionResponseStream(msg *eventstream.Message) error {
+	exceptionType := msg.Headers.Get(eventstreamapi.ExceptionTypeHeader)
+	if exceptionType == nil {
+		return fmt.Errorf("%s event header not present", eventstreamapi.ExceptionTypeHeader)
+	}
+
+	switch {
+	case strings.EqualFold("internalServerException", exceptionType.String()):
+		return awsRestjson1_deserializeEventMessageExceptionInternalServerException(msg)
+
+	case strings.EqualFold("modelStreamErrorException", exceptionType.String()):
+		return awsRestjson1_deserializeEventMessageExceptionModelStreamErrorException(msg)
+
+	case strings.EqualFold("modelTimeoutException", exceptionType.String()):
+		return awsRestjson1_deserializeEventMessageExceptionModelTimeoutException(msg)
+
+	case strings.EqualFold("serviceUnavailableException", exceptionType.String()):
+		return awsRestjson1_deserializeEventMessageExceptionServiceUnavailableException(msg)
+
+	case strings.EqualFold("throttlingException", exceptionType.String()):
+		return awsRestjson1_deserializeEventMessageExceptionThrottlingException(msg)
+
+	case strings.EqualFold("validationException", exceptionType.String()):
+		return awsRestjson1_deserializeEventMessageExceptionValidationException(msg)
+
+	default:
+		br := bytes.NewReader(msg.Payload)
+		var buff [1024]byte
+		ringBuffer := smithyio.NewRingBuffer(buff[:])
+
+		body := io.TeeReader(br, ringBuffer)
+		decoder := json.NewDecoder(body)
+		decoder.UseNumber()
+		code, message, err := restjson.GetErrorInfo(decoder)
+		if err != nil {
+			return err
+		}
+		errorCode := "UnknownError"
+		errorMessage := errorCode
+		if ev := exceptionType.String(); len(ev) > 0 {
+			errorCode = ev
+		} else if ev := code; len(ev) > 0 {
+			errorCode = ev
+		}
+		if ev := message; len(ev) > 0 {
+			errorMessage = ev
+		}
+		return &smithy.GenericAPIError{
+			Code:    errorCode,
+			Message: errorMessage,
+		}
+
+	}
+}
+
+func awsRestjson1_deserializeEventMessagePayloadPart(v *types.PayloadPart, msg *eventstream.Message) error {
+	if v == nil {
+		return fmt.Errorf("unexpected serialization of nil %T", v)
+	}
+
+	br := bytes.NewReader(msg.Payload)
+	var buff [1024]byte
+	ringBuffer := smithyio.NewRingBuffer(buff[:])
+
+	body := io.TeeReader(br, ringBuffer)
+	decoder := json.NewDecoder(body)
+	decoder.UseNumber()
+	var shape interface{}
+	if err := decoder.Decode(&shape); err != nil && err != io.EOF {
+		var snapshot bytes.Buffer
+		io.Copy(&snapshot, ringBuffer)
+		err = &smithy.DeserializationError{
+			Err:      fmt.Errorf("failed to decode response body, %w", err),
+			Snapshot: snapshot.Bytes(),
+		}
+		return err
+	}
+
+	if err := awsRestjson1_deserializeDocumentPayloadPart(&v, shape); err != nil {
+		if err != nil {
+			var snapshot bytes.Buffer
+			io.Copy(&snapshot, ringBuffer)
+			err = &smithy.DeserializationError{
+				Err:      fmt.Errorf("failed to decode response body, %w", err),
+				Snapshot: snapshot.Bytes(),
+			}
+			return err
+		}
+
+	}
+	return nil
+}
+
+func awsRestjson1_deserializeDocumentPayloadPart(v **types.PayloadPart, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var sv *types.PayloadPart
+	if *v == nil {
+		sv = &types.PayloadPart{}
+	} else {
+		sv = *v
+	}
+
+	for key, value := range shape {
+		switch key {
+		case "bytes":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected PartBody to be []byte, got %T instead", value)
+				}
+				dv, err := base64.StdEncoding.DecodeString(jtv)
+				if err != nil {
+					return fmt.Errorf("failed to base64 decode PartBody, %w", err)
+				}
+				sv.Bytes = dv
 			}
 
 		default:
@@ -2611,6 +2915,165 @@ func awsRestjson1_deserializeEventMessageConverseStreamMetadataEvent(v *types.Co
 	return nil
 }
 
+func awsRestjson1_deserializeDocumentAppliedGuardrailDetails(v **types.AppliedGuardrailDetails, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var sv *types.AppliedGuardrailDetails
+	if *v == nil {
+		sv = &types.AppliedGuardrailDetails{}
+	} else {
+		sv = *v
+	}
+
+	for key, value := range shape {
+		switch key {
+		case "guardrailArn":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected GuardrailArn to be of type string, got %T instead", value)
+				}
+				sv.GuardrailArn = ptr.String(jtv)
+			}
+
+		case "guardrailId":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected GuardrailId to be of type string, got %T instead", value)
+				}
+				sv.GuardrailId = ptr.String(jtv)
+			}
+
+		case "guardrailOrigin":
+			if err := awsRestjson1_deserializeDocumentGuardrailOriginList(&sv.GuardrailOrigin, value); err != nil {
+				return err
+			}
+
+		case "guardrailOwnership":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected GuardrailOwnership to be of type string, got %T instead", value)
+				}
+				sv.GuardrailOwnership = types.GuardrailOwnership(jtv)
+			}
+
+		case "guardrailVersion":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected GuardrailVersion to be of type string, got %T instead", value)
+				}
+				sv.GuardrailVersion = ptr.String(jtv)
+			}
+
+		default:
+			_, _ = key, value
+
+		}
+	}
+	*v = sv
+	return nil
+}
+
+func awsRestjson1_deserializeDocumentCacheDetail(v **types.CacheDetail, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var sv *types.CacheDetail
+	if *v == nil {
+		sv = &types.CacheDetail{}
+	} else {
+		sv = *v
+	}
+
+	for key, value := range shape {
+		switch key {
+		case "inputTokens":
+			if value != nil {
+				jtv, ok := value.(json.Number)
+				if !ok {
+					return fmt.Errorf("expected Integer to be json.Number, got %T instead", value)
+				}
+				i64, err := jtv.Int64()
+				if err != nil {
+					return err
+				}
+				sv.InputTokens = ptr.Int32(int32(i64))
+			}
+
+		case "ttl":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected CacheTTL to be of type string, got %T instead", value)
+				}
+				sv.Ttl = types.CacheTTL(jtv)
+			}
+
+		default:
+			_, _ = key, value
+
+		}
+	}
+	*v = sv
+	return nil
+}
+
+func awsRestjson1_deserializeDocumentCacheDetailsList(v *[]types.CacheDetail, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.([]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var cv []types.CacheDetail
+	if *v == nil {
+		cv = []types.CacheDetail{}
+	} else {
+		cv = *v
+	}
+
+	for _, value := range shape {
+		var col types.CacheDetail
+		destAddr := &col
+		if err := awsRestjson1_deserializeDocumentCacheDetail(&destAddr, value); err != nil {
+			return err
+		}
+		col = *destAddr
+		cv = append(cv, col)
+
+	}
+	*v = cv
+	return nil
+}
+
 func awsRestjson1_deserializeDocumentCitationLocation(v *types.CitationLocation, value interface{}) error {
 	if v == nil {
 		return fmt.Errorf("unexpected nil of type %T", v)
@@ -2661,6 +3124,26 @@ loop:
 			uv = &types.CitationLocationMemberDocumentPage{Value: mv}
 			break loop
 
+		case "searchResultLocation":
+			var mv types.SearchResultLocation
+			destAddr := &mv
+			if err := awsRestjson1_deserializeDocumentSearchResultLocation(&destAddr, value); err != nil {
+				return err
+			}
+			mv = *destAddr
+			uv = &types.CitationLocationMemberSearchResultLocation{Value: mv}
+			break loop
+
+		case "web":
+			var mv types.WebLocation
+			destAddr := &mv
+			if err := awsRestjson1_deserializeDocumentWebLocation(&destAddr, value); err != nil {
+				return err
+			}
+			mv = *destAddr
+			uv = &types.CitationLocationMemberWeb{Value: mv}
+			break loop
+
 		default:
 			uv = &types.UnknownUnionMember{Tag: key}
 			break loop
@@ -2696,6 +3179,15 @@ func awsRestjson1_deserializeDocumentCitationsDelta(v **types.CitationsDelta, va
 		case "location":
 			if err := awsRestjson1_deserializeDocumentCitationLocation(&sv.Location, value); err != nil {
 				return err
+			}
+
+		case "source":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected String to be of type string, got %T instead", value)
+				}
+				sv.Source = ptr.String(jtv)
 			}
 
 		case "sourceContent":
@@ -2825,6 +3317,16 @@ loop:
 			uv = &types.ContentBlockDeltaMemberCitation{Value: mv}
 			break loop
 
+		case "image":
+			var mv types.ImageBlockDelta
+			destAddr := &mv
+			if err := awsRestjson1_deserializeDocumentImageBlockDelta(&destAddr, value); err != nil {
+				return err
+			}
+			mv = *destAddr
+			uv = &types.ContentBlockDeltaMemberImage{Value: mv}
+			break loop
+
 		case "reasoningContent":
 			var mv types.ReasoningContentBlockDelta
 			if err := awsRestjson1_deserializeDocumentReasoningContentBlockDelta(&mv, value); err != nil {
@@ -2843,6 +3345,14 @@ loop:
 				mv = jtv
 			}
 			uv = &types.ContentBlockDeltaMemberText{Value: mv}
+			break loop
+
+		case "toolResult":
+			var mv []types.ToolResultBlockDelta
+			if err := awsRestjson1_deserializeDocumentToolResultBlocksDelta(&mv, value); err != nil {
+				return err
+			}
+			uv = &types.ContentBlockDeltaMemberToolResult{Value: mv}
 			break loop
 
 		case "toolUse":
@@ -2934,6 +3444,26 @@ loop:
 			continue
 		}
 		switch key {
+		case "image":
+			var mv types.ImageBlockStart
+			destAddr := &mv
+			if err := awsRestjson1_deserializeDocumentImageBlockStart(&destAddr, value); err != nil {
+				return err
+			}
+			mv = *destAddr
+			uv = &types.ContentBlockStartMemberImage{Value: mv}
+			break loop
+
+		case "toolResult":
+			var mv types.ToolResultBlockStart
+			destAddr := &mv
+			if err := awsRestjson1_deserializeDocumentToolResultBlockStart(&destAddr, value); err != nil {
+				return err
+			}
+			mv = *destAddr
+			uv = &types.ContentBlockStartMemberToolResult{Value: mv}
+			break loop
+
 		case "toolUse":
 			var mv types.ToolUseBlockStart
 			destAddr := &mv
@@ -3076,6 +3606,11 @@ func awsRestjson1_deserializeDocumentConverseStreamMetadataEvent(v **types.Conve
 
 		case "performanceConfig":
 			if err := awsRestjson1_deserializeDocumentPerformanceConfiguration(&sv.PerformanceConfig, value); err != nil {
+				return err
+			}
+
+		case "serviceTier":
+			if err := awsRestjson1_deserializeDocumentServiceTier(&sv.ServiceTier, value); err != nil {
 				return err
 			}
 
@@ -3393,6 +3928,46 @@ func awsRestjson1_deserializeDocumentDocumentPageLocation(v **types.DocumentPage
 	return nil
 }
 
+func awsRestjson1_deserializeDocumentErrorBlock(v **types.ErrorBlock, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var sv *types.ErrorBlock
+	if *v == nil {
+		sv = &types.ErrorBlock{}
+	} else {
+		sv = *v
+	}
+
+	for key, value := range shape {
+		switch key {
+		case "message":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected String to be of type string, got %T instead", value)
+				}
+				sv.Message = ptr.String(jtv)
+			}
+
+		default:
+			_, _ = key, value
+
+		}
+	}
+	*v = sv
+	return nil
+}
+
 func awsRestjson1_deserializeDocumentGuardrailAssessment(v **types.GuardrailAssessment, value interface{}) error {
 	if v == nil {
 		return fmt.Errorf("unexpected nil of type %T", v)
@@ -3415,6 +3990,11 @@ func awsRestjson1_deserializeDocumentGuardrailAssessment(v **types.GuardrailAsse
 
 	for key, value := range shape {
 		switch key {
+		case "appliedGuardrailDetails":
+			if err := awsRestjson1_deserializeDocumentAppliedGuardrailDetails(&sv.AppliedGuardrailDetails, value); err != nil {
+				return err
+			}
+
 		case "automatedReasoningPolicy":
 			if err := awsRestjson1_deserializeDocumentGuardrailAutomatedReasoningPolicyAssessment(&sv.AutomatedReasoningPolicy, value); err != nil {
 				return err
@@ -5263,6 +5843,42 @@ func awsRestjson1_deserializeDocumentGuardrailManagedWordList(v *[]types.Guardra
 	return nil
 }
 
+func awsRestjson1_deserializeDocumentGuardrailOriginList(v *[]types.GuardrailOrigin, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.([]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var cv []types.GuardrailOrigin
+	if *v == nil {
+		cv = []types.GuardrailOrigin{}
+	} else {
+		cv = *v
+	}
+
+	for _, value := range shape {
+		var col types.GuardrailOrigin
+		if value != nil {
+			jtv, ok := value.(string)
+			if !ok {
+				return fmt.Errorf("expected GuardrailOrigin to be of type string, got %T instead", value)
+			}
+			col = types.GuardrailOrigin(jtv)
+		}
+		cv = append(cv, col)
+
+	}
+	*v = cv
+	return nil
+}
+
 func awsRestjson1_deserializeDocumentGuardrailPiiEntityFilter(v **types.GuardrailPiiEntityFilter, value interface{}) error {
 	if v == nil {
 		return fmt.Errorf("unexpected nil of type %T", v)
@@ -5953,6 +6569,143 @@ func awsRestjson1_deserializeDocumentGuardrailWordPolicyAssessment(v **types.Gua
 	return nil
 }
 
+func awsRestjson1_deserializeDocumentImageBlockDelta(v **types.ImageBlockDelta, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var sv *types.ImageBlockDelta
+	if *v == nil {
+		sv = &types.ImageBlockDelta{}
+	} else {
+		sv = *v
+	}
+
+	for key, value := range shape {
+		switch key {
+		case "error":
+			if err := awsRestjson1_deserializeDocumentErrorBlock(&sv.Error, value); err != nil {
+				return err
+			}
+
+		case "source":
+			if err := awsRestjson1_deserializeDocumentImageSource(&sv.Source, value); err != nil {
+				return err
+			}
+
+		default:
+			_, _ = key, value
+
+		}
+	}
+	*v = sv
+	return nil
+}
+
+func awsRestjson1_deserializeDocumentImageBlockStart(v **types.ImageBlockStart, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var sv *types.ImageBlockStart
+	if *v == nil {
+		sv = &types.ImageBlockStart{}
+	} else {
+		sv = *v
+	}
+
+	for key, value := range shape {
+		switch key {
+		case "format":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected ImageFormat to be of type string, got %T instead", value)
+				}
+				sv.Format = types.ImageFormat(jtv)
+			}
+
+		default:
+			_, _ = key, value
+
+		}
+	}
+	*v = sv
+	return nil
+}
+
+func awsRestjson1_deserializeDocumentImageSource(v *types.ImageSource, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var uv types.ImageSource
+loop:
+	for key, value := range shape {
+		if value == nil {
+			continue
+		}
+		switch key {
+		case "bytes":
+			var mv []byte
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected Blob to be []byte, got %T instead", value)
+				}
+				dv, err := base64.StdEncoding.DecodeString(jtv)
+				if err != nil {
+					return fmt.Errorf("failed to base64 decode Blob, %w", err)
+				}
+				mv = dv
+			}
+			uv = &types.ImageSourceMemberBytes{Value: mv}
+			break loop
+
+		case "s3Location":
+			var mv types.S3Location
+			destAddr := &mv
+			if err := awsRestjson1_deserializeDocumentS3Location(&destAddr, value); err != nil {
+				return err
+			}
+			mv = *destAddr
+			uv = &types.ImageSourceMemberS3Location{Value: mv}
+			break loop
+
+		default:
+			uv = &types.UnknownUnionMember{Tag: key}
+			break loop
+
+		}
+	}
+	*v = uv
+	return nil
+}
+
 func awsRestjson1_deserializeDocumentMessageStartEvent(v **types.MessageStartEvent, value interface{}) error {
 	if v == nil {
 		return fmt.Errorf("unexpected nil of type %T", v)
@@ -6224,6 +6977,165 @@ loop:
 	return nil
 }
 
+func awsRestjson1_deserializeDocumentS3Location(v **types.S3Location, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var sv *types.S3Location
+	if *v == nil {
+		sv = &types.S3Location{}
+	} else {
+		sv = *v
+	}
+
+	for key, value := range shape {
+		switch key {
+		case "bucketOwner":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected AccountId to be of type string, got %T instead", value)
+				}
+				sv.BucketOwner = ptr.String(jtv)
+			}
+
+		case "uri":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected S3Uri to be of type string, got %T instead", value)
+				}
+				sv.Uri = ptr.String(jtv)
+			}
+
+		default:
+			_, _ = key, value
+
+		}
+	}
+	*v = sv
+	return nil
+}
+
+func awsRestjson1_deserializeDocumentSearchResultLocation(v **types.SearchResultLocation, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var sv *types.SearchResultLocation
+	if *v == nil {
+		sv = &types.SearchResultLocation{}
+	} else {
+		sv = *v
+	}
+
+	for key, value := range shape {
+		switch key {
+		case "end":
+			if value != nil {
+				jtv, ok := value.(json.Number)
+				if !ok {
+					return fmt.Errorf("expected Integer to be json.Number, got %T instead", value)
+				}
+				i64, err := jtv.Int64()
+				if err != nil {
+					return err
+				}
+				sv.End = ptr.Int32(int32(i64))
+			}
+
+		case "searchResultIndex":
+			if value != nil {
+				jtv, ok := value.(json.Number)
+				if !ok {
+					return fmt.Errorf("expected Integer to be json.Number, got %T instead", value)
+				}
+				i64, err := jtv.Int64()
+				if err != nil {
+					return err
+				}
+				sv.SearchResultIndex = ptr.Int32(int32(i64))
+			}
+
+		case "start":
+			if value != nil {
+				jtv, ok := value.(json.Number)
+				if !ok {
+					return fmt.Errorf("expected Integer to be json.Number, got %T instead", value)
+				}
+				i64, err := jtv.Int64()
+				if err != nil {
+					return err
+				}
+				sv.Start = ptr.Int32(int32(i64))
+			}
+
+		default:
+			_, _ = key, value
+
+		}
+	}
+	*v = sv
+	return nil
+}
+
+func awsRestjson1_deserializeDocumentServiceTier(v **types.ServiceTier, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var sv *types.ServiceTier
+	if *v == nil {
+		sv = &types.ServiceTier{}
+	} else {
+		sv = *v
+	}
+
+	for key, value := range shape {
+		switch key {
+		case "type":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected ServiceTierType to be of type string, got %T instead", value)
+				}
+				sv.Type = types.ServiceTierType(jtv)
+			}
+
+		default:
+			_, _ = key, value
+
+		}
+	}
+	*v = sv
+	return nil
+}
+
 func awsRestjson1_deserializeDocumentTokenUsage(v **types.TokenUsage, value interface{}) error {
 	if v == nil {
 		return fmt.Errorf("unexpected nil of type %T", v)
@@ -6246,6 +7158,11 @@ func awsRestjson1_deserializeDocumentTokenUsage(v **types.TokenUsage, value inte
 
 	for key, value := range shape {
 		switch key {
+		case "cacheDetails":
+			if err := awsRestjson1_deserializeDocumentCacheDetailsList(&sv.CacheDetails, value); err != nil {
+				return err
+			}
+
 		case "cacheReadInputTokens":
 			if value != nil {
 				jtv, ok := value.(json.Number)
@@ -6309,6 +7226,146 @@ func awsRestjson1_deserializeDocumentTokenUsage(v **types.TokenUsage, value inte
 					return err
 				}
 				sv.TotalTokens = ptr.Int32(int32(i64))
+			}
+
+		default:
+			_, _ = key, value
+
+		}
+	}
+	*v = sv
+	return nil
+}
+
+func awsRestjson1_deserializeDocumentToolResultBlockDelta(v *types.ToolResultBlockDelta, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var uv types.ToolResultBlockDelta
+loop:
+	for key, value := range shape {
+		if value == nil {
+			continue
+		}
+		switch key {
+		case "json":
+			var mv document.Interface
+			if err := awsRestjson1_deserializeDocumentDocument(&mv, value); err != nil {
+				return err
+			}
+			uv = &types.ToolResultBlockDeltaMemberJson{Value: mv}
+			break loop
+
+		case "text":
+			var mv string
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected String to be of type string, got %T instead", value)
+				}
+				mv = jtv
+			}
+			uv = &types.ToolResultBlockDeltaMemberText{Value: mv}
+			break loop
+
+		default:
+			uv = &types.UnknownUnionMember{Tag: key}
+			break loop
+
+		}
+	}
+	*v = uv
+	return nil
+}
+
+func awsRestjson1_deserializeDocumentToolResultBlocksDelta(v *[]types.ToolResultBlockDelta, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.([]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var cv []types.ToolResultBlockDelta
+	if *v == nil {
+		cv = []types.ToolResultBlockDelta{}
+	} else {
+		cv = *v
+	}
+
+	for _, value := range shape {
+		var col types.ToolResultBlockDelta
+		if err := awsRestjson1_deserializeDocumentToolResultBlockDelta(&col, value); err != nil {
+			return err
+		}
+		cv = append(cv, col)
+
+	}
+	*v = cv
+	return nil
+}
+
+func awsRestjson1_deserializeDocumentToolResultBlockStart(v **types.ToolResultBlockStart, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var sv *types.ToolResultBlockStart
+	if *v == nil {
+		sv = &types.ToolResultBlockStart{}
+	} else {
+		sv = *v
+	}
+
+	for key, value := range shape {
+		switch key {
+		case "status":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected ToolResultStatus to be of type string, got %T instead", value)
+				}
+				sv.Status = types.ToolResultStatus(jtv)
+			}
+
+		case "toolUseId":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected ToolUseId to be of type string, got %T instead", value)
+				}
+				sv.ToolUseId = ptr.String(jtv)
+			}
+
+		case "type":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected String to be of type string, got %T instead", value)
+				}
+				sv.Type = ptr.String(jtv)
 			}
 
 		default:
@@ -6398,6 +7455,64 @@ func awsRestjson1_deserializeDocumentToolUseBlockStart(v **types.ToolUseBlockSta
 					return fmt.Errorf("expected ToolUseId to be of type string, got %T instead", value)
 				}
 				sv.ToolUseId = ptr.String(jtv)
+			}
+
+		case "type":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected ToolUseType to be of type string, got %T instead", value)
+				}
+				sv.Type = types.ToolUseType(jtv)
+			}
+
+		default:
+			_, _ = key, value
+
+		}
+	}
+	*v = sv
+	return nil
+}
+
+func awsRestjson1_deserializeDocumentWebLocation(v **types.WebLocation, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var sv *types.WebLocation
+	if *v == nil {
+		sv = &types.WebLocation{}
+	} else {
+		sv = *v
+	}
+
+	for key, value := range shape {
+		switch key {
+		case "domain":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected String to be of type string, got %T instead", value)
+				}
+				sv.Domain = ptr.String(jtv)
+			}
+
+		case "url":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected String to be of type string, got %T instead", value)
+				}
+				sv.Url = ptr.String(jtv)
 			}
 
 		default:
@@ -7141,6 +8256,112 @@ func awsRestjson1_deserializeDocumentAsyncInvokeSummary(v **types.AsyncInvokeSum
 	return nil
 }
 
+func awsRestjson1_deserializeDocumentAudioBlock(v **types.AudioBlock, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var sv *types.AudioBlock
+	if *v == nil {
+		sv = &types.AudioBlock{}
+	} else {
+		sv = *v
+	}
+
+	for key, value := range shape {
+		switch key {
+		case "error":
+			if err := awsRestjson1_deserializeDocumentErrorBlock(&sv.Error, value); err != nil {
+				return err
+			}
+
+		case "format":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected AudioFormat to be of type string, got %T instead", value)
+				}
+				sv.Format = types.AudioFormat(jtv)
+			}
+
+		case "source":
+			if err := awsRestjson1_deserializeDocumentAudioSource(&sv.Source, value); err != nil {
+				return err
+			}
+
+		default:
+			_, _ = key, value
+
+		}
+	}
+	*v = sv
+	return nil
+}
+
+func awsRestjson1_deserializeDocumentAudioSource(v *types.AudioSource, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var uv types.AudioSource
+loop:
+	for key, value := range shape {
+		if value == nil {
+			continue
+		}
+		switch key {
+		case "bytes":
+			var mv []byte
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected Blob to be []byte, got %T instead", value)
+				}
+				dv, err := base64.StdEncoding.DecodeString(jtv)
+				if err != nil {
+					return fmt.Errorf("failed to base64 decode Blob, %w", err)
+				}
+				mv = dv
+			}
+			uv = &types.AudioSourceMemberBytes{Value: mv}
+			break loop
+
+		case "s3Location":
+			var mv types.S3Location
+			destAddr := &mv
+			if err := awsRestjson1_deserializeDocumentS3Location(&destAddr, value); err != nil {
+				return err
+			}
+			mv = *destAddr
+			uv = &types.AudioSourceMemberS3Location{Value: mv}
+			break loop
+
+		default:
+			uv = &types.UnknownUnionMember{Tag: key}
+			break loop
+
+		}
+	}
+	*v = uv
+	return nil
+}
+
 func awsRestjson1_deserializeDocumentCachePointBlock(v **types.CachePointBlock, value interface{}) error {
 	if v == nil {
 		return fmt.Errorf("unexpected nil of type %T", v)
@@ -7163,6 +8384,15 @@ func awsRestjson1_deserializeDocumentCachePointBlock(v **types.CachePointBlock, 
 
 	for key, value := range shape {
 		switch key {
+		case "ttl":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected CacheTTL to be of type string, got %T instead", value)
+				}
+				sv.Ttl = types.CacheTTL(jtv)
+			}
+
 		case "type":
 			if value != nil {
 				jtv, ok := value.(string)
@@ -7206,6 +8436,15 @@ func awsRestjson1_deserializeDocumentCitation(v **types.Citation, value interfac
 		case "location":
 			if err := awsRestjson1_deserializeDocumentCitationLocation(&sv.Location, value); err != nil {
 				return err
+			}
+
+		case "source":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected String to be of type string, got %T instead", value)
+				}
+				sv.Source = ptr.String(jtv)
 			}
 
 		case "sourceContent":
@@ -7554,6 +8793,16 @@ loop:
 			continue
 		}
 		switch key {
+		case "audio":
+			var mv types.AudioBlock
+			destAddr := &mv
+			if err := awsRestjson1_deserializeDocumentAudioBlock(&destAddr, value); err != nil {
+				return err
+			}
+			mv = *destAddr
+			uv = &types.ContentBlockMemberAudio{Value: mv}
+			break loop
+
 		case "cachePoint":
 			var mv types.CachePointBlock
 			destAddr := &mv
@@ -7608,6 +8857,16 @@ loop:
 				return err
 			}
 			uv = &types.ContentBlockMemberReasoningContent{Value: mv}
+			break loop
+
+		case "searchResult":
+			var mv types.SearchResultBlock
+			destAddr := &mv
+			if err := awsRestjson1_deserializeDocumentSearchResultBlock(&destAddr, value); err != nil {
+				return err
+			}
+			mv = *destAddr
+			uv = &types.ContentBlockMemberSearchResult{Value: mv}
 			break loop
 
 		case "text":
@@ -8355,6 +9614,11 @@ func awsRestjson1_deserializeDocumentImageBlock(v **types.ImageBlock, value inte
 
 	for key, value := range shape {
 		switch key {
+		case "error":
+			if err := awsRestjson1_deserializeDocumentErrorBlock(&sv.Error, value); err != nil {
+				return err
+			}
+
 		case "format":
 			if value != nil {
 				jtv, ok := value.(string)
@@ -8375,62 +9639,6 @@ func awsRestjson1_deserializeDocumentImageBlock(v **types.ImageBlock, value inte
 		}
 	}
 	*v = sv
-	return nil
-}
-
-func awsRestjson1_deserializeDocumentImageSource(v *types.ImageSource, value interface{}) error {
-	if v == nil {
-		return fmt.Errorf("unexpected nil of type %T", v)
-	}
-	if value == nil {
-		return nil
-	}
-
-	shape, ok := value.(map[string]interface{})
-	if !ok {
-		return fmt.Errorf("unexpected JSON type %v", value)
-	}
-
-	var uv types.ImageSource
-loop:
-	for key, value := range shape {
-		if value == nil {
-			continue
-		}
-		switch key {
-		case "bytes":
-			var mv []byte
-			if value != nil {
-				jtv, ok := value.(string)
-				if !ok {
-					return fmt.Errorf("expected Blob to be []byte, got %T instead", value)
-				}
-				dv, err := base64.StdEncoding.DecodeString(jtv)
-				if err != nil {
-					return fmt.Errorf("failed to base64 decode Blob, %w", err)
-				}
-				mv = dv
-			}
-			uv = &types.ImageSourceMemberBytes{Value: mv}
-			break loop
-
-		case "s3Location":
-			var mv types.S3Location
-			destAddr := &mv
-			if err := awsRestjson1_deserializeDocumentS3Location(&destAddr, value); err != nil {
-				return err
-			}
-			mv = *destAddr
-			uv = &types.ImageSourceMemberS3Location{Value: mv}
-			break loop
-
-		default:
-			uv = &types.UnknownUnionMember{Tag: key}
-			break loop
-
-		}
-	}
-	*v = uv
 	return nil
 }
 
@@ -8726,7 +9934,7 @@ func awsRestjson1_deserializeDocumentResourceNotFoundException(v **types.Resourc
 	return nil
 }
 
-func awsRestjson1_deserializeDocumentS3Location(v **types.S3Location, value interface{}) error {
+func awsRestjson1_deserializeDocumentSearchResultBlock(v **types.SearchResultBlock, value interface{}) error {
 	if v == nil {
 		return fmt.Errorf("unexpected nil of type %T", v)
 	}
@@ -8739,31 +9947,41 @@ func awsRestjson1_deserializeDocumentS3Location(v **types.S3Location, value inte
 		return fmt.Errorf("unexpected JSON type %v", value)
 	}
 
-	var sv *types.S3Location
+	var sv *types.SearchResultBlock
 	if *v == nil {
-		sv = &types.S3Location{}
+		sv = &types.SearchResultBlock{}
 	} else {
 		sv = *v
 	}
 
 	for key, value := range shape {
 		switch key {
-		case "bucketOwner":
-			if value != nil {
-				jtv, ok := value.(string)
-				if !ok {
-					return fmt.Errorf("expected AccountId to be of type string, got %T instead", value)
-				}
-				sv.BucketOwner = ptr.String(jtv)
+		case "citations":
+			if err := awsRestjson1_deserializeDocumentCitationsConfig(&sv.Citations, value); err != nil {
+				return err
 			}
 
-		case "uri":
+		case "content":
+			if err := awsRestjson1_deserializeDocumentSearchResultContentBlocks(&sv.Content, value); err != nil {
+				return err
+			}
+
+		case "source":
 			if value != nil {
 				jtv, ok := value.(string)
 				if !ok {
-					return fmt.Errorf("expected S3Uri to be of type string, got %T instead", value)
+					return fmt.Errorf("expected String to be of type string, got %T instead", value)
 				}
-				sv.Uri = ptr.String(jtv)
+				sv.Source = ptr.String(jtv)
+			}
+
+		case "title":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected String to be of type string, got %T instead", value)
+				}
+				sv.Title = ptr.String(jtv)
 			}
 
 		default:
@@ -8772,6 +9990,80 @@ func awsRestjson1_deserializeDocumentS3Location(v **types.S3Location, value inte
 		}
 	}
 	*v = sv
+	return nil
+}
+
+func awsRestjson1_deserializeDocumentSearchResultContentBlock(v **types.SearchResultContentBlock, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var sv *types.SearchResultContentBlock
+	if *v == nil {
+		sv = &types.SearchResultContentBlock{}
+	} else {
+		sv = *v
+	}
+
+	for key, value := range shape {
+		switch key {
+		case "text":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected String to be of type string, got %T instead", value)
+				}
+				sv.Text = ptr.String(jtv)
+			}
+
+		default:
+			_, _ = key, value
+
+		}
+	}
+	*v = sv
+	return nil
+}
+
+func awsRestjson1_deserializeDocumentSearchResultContentBlocks(v *[]types.SearchResultContentBlock, value interface{}) error {
+	if v == nil {
+		return fmt.Errorf("unexpected nil of type %T", v)
+	}
+	if value == nil {
+		return nil
+	}
+
+	shape, ok := value.([]interface{})
+	if !ok {
+		return fmt.Errorf("unexpected JSON type %v", value)
+	}
+
+	var cv []types.SearchResultContentBlock
+	if *v == nil {
+		cv = []types.SearchResultContentBlock{}
+	} else {
+		cv = *v
+	}
+
+	for _, value := range shape {
+		var col types.SearchResultContentBlock
+		destAddr := &col
+		if err := awsRestjson1_deserializeDocumentSearchResultContentBlock(&destAddr, value); err != nil {
+			return err
+		}
+		col = *destAddr
+		cv = append(cv, col)
+
+	}
+	*v = cv
 	return nil
 }
 
@@ -8860,6 +10152,15 @@ func awsRestjson1_deserializeDocumentToolResultBlock(v **types.ToolResultBlock, 
 				sv.ToolUseId = ptr.String(jtv)
 			}
 
+		case "type":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected String to be of type string, got %T instead", value)
+				}
+				sv.Type = ptr.String(jtv)
+			}
+
 		default:
 			_, _ = key, value
 
@@ -8915,6 +10216,16 @@ loop:
 				return err
 			}
 			uv = &types.ToolResultContentBlockMemberJson{Value: mv}
+			break loop
+
+		case "searchResult":
+			var mv types.SearchResultBlock
+			destAddr := &mv
+			if err := awsRestjson1_deserializeDocumentSearchResultBlock(&destAddr, value); err != nil {
+				return err
+			}
+			mv = *destAddr
+			uv = &types.ToolResultContentBlockMemberSearchResult{Value: mv}
 			break loop
 
 		case "text":
@@ -9024,6 +10335,15 @@ func awsRestjson1_deserializeDocumentToolUseBlock(v **types.ToolUseBlock, value 
 					return fmt.Errorf("expected ToolUseId to be of type string, got %T instead", value)
 				}
 				sv.ToolUseId = ptr.String(jtv)
+			}
+
+		case "type":
+			if value != nil {
+				jtv, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("expected ToolUseType to be of type string, got %T instead", value)
+				}
+				sv.Type = types.ToolUseType(jtv)
 			}
 
 		default:
